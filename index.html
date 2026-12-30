@@ -259,6 +259,11 @@
     justify-content: center;
   }
 
+  .btn-del {
+    background: #5b2f37;
+    margin-left: 4px;
+  }
+
   .btn-qty:active {
     background: var(--primary);
     color: #000;
@@ -709,6 +714,15 @@ function changeQty(idx, delta, event) {
   renderGrid();
 }
 
+// 何個持っていても、その枠を一度に消す
+function removeSlot(idx, event) {
+  event.stopPropagation();
+  const slots = state[currentMode].slots;
+  if (!slots[idx]) return;
+  slots[idx] = null;
+  renderGrid();
+}
+
 function renderGrid() {
   const grid = document.getElementById('inventoryGrid');
   grid.innerHTML = '';
@@ -750,6 +764,7 @@ function renderGrid() {
           <button type="button" class="btn-qty" onclick="changeQty(${idx}, -1, event)">-</button>
           <span class="qty-val">${slot.qty}</span>
           <button type="button" class="btn-qty" onclick="changeQty(${idx}, 1, event)">+</button>
+          <button type="button" class="btn-qty btn-del" title="この枠を消す" onclick="removeSlot(${idx}, event)">×</button>
         </div>
       `;
     }
