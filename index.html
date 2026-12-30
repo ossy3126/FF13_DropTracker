@@ -77,6 +77,28 @@
     cursor: pointer;
   }
 
+  .head-btns {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+
+  .btn-undo {
+    background: #475569;
+    color: #fff;
+    border: 1px solid #64748b;
+    padding: 6px 10px;
+    border-radius: 4px;
+    font-weight: bold;
+    font-size: 0.75rem;
+    cursor: pointer;
+  }
+
+  .btn-undo:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
   /* 章選択 */
   .chapter-bar {
     display: flex;
@@ -274,6 +296,28 @@
     font-size: 0.85rem;
     min-width: 16px;
     text-align: center;
+    cursor: text;
+    border-bottom: 1px dotted var(--text-muted);
+  }
+
+  .qty-input {
+    width: 34px;
+    font: inherit;
+    font-weight: bold;
+    font-size: 0.85rem;
+    text-align: center;
+    padding: 1px 2px;
+    color: #fff;
+    background: #0f172a;
+    border: 1px solid var(--accent);
+    border-radius: 3px;
+    -moz-appearance: textfield;
+  }
+
+  .qty-input::-webkit-outer-spin-button,
+  .qty-input::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
   }
 
   .add-icon {
@@ -408,7 +452,10 @@
     <button type="button" class="nav-tab active" id="tabMaterial" onclick="switchTracker('material')">素材</button>
     <button type="button" class="nav-tab" id="tabBattle" onclick="switchTracker('battle')">戦闘アイテム</button>
   </nav>
-  <button type="button" class="btn-reset-main" id="btnReset">全リセット</button>
+  <div class="head-btns">
+    <button type="button" class="btn-undo" id="btnUndo" onclick="undoLast()" disabled title="直前の変更を1つ取り消す">1つ戻す</button>
+    <button type="button" class="btn-reset-main" id="btnReset">全リセット</button>
+  </div>
 </header>
 
 <!-- 章選択 -->
@@ -762,7 +809,7 @@ function renderGrid() {
         </div>
         <div class="qty-controls">
           <button type="button" class="btn-qty" onclick="changeQty(${idx}, -1, event)">-</button>
-          <span class="qty-val">${slot.qty}</span>
+          <span class="qty-val" title="押すと個数を直接入力できます" onclick="editQty(${idx}, event)">${slot.qty}</span>
           <button type="button" class="btn-qty" onclick="changeQty(${idx}, 1, event)">+</button>
           <button type="button" class="btn-qty btn-del" title="この枠を消す" onclick="removeSlot(${idx}, event)">×</button>
         </div>
@@ -773,6 +820,98 @@ function renderGrid() {
   });
 
   updateTotalGil();
+  trackUndo();
+}
+
+/* ----------------------------------------------------
+  1つ戻す (枠の中身と医術解体のチェックを、直前の状態に戻す)
+---------------------------------------------------- */
+const undoStack = [];
+let undoBase = null;      // 最後に記録した状態
+let undoPending = false;
+function undoSnap() {
+  return JSON.stringify({ m: state.material.slots, b: state.battle.slots, d: state.battle.medicalDissect });
+}
+// 続けて起きた変更 (読み取りで数個まとめて入ったときなど) は、1回分として記録する
+function trackUndo() {
+  if (undoPending) return;
+  // 開いた直後の中身 (最初から入っている物を含む) は、戻す対象にしない
+  if (undoBase === null) {
+    undoPending = true;
+    setTimeout(() => { undoPending = false; undoBase = undoSnap(); }, 0);
+    return;
+  }
+  undoPending = true;
+  setTimeout(() => {
+    undoPending = false;
+    const now = undoSnap();
+    if (now !== undoBase) {
+      undoStack.push(undoBase);
+      if (undoStack.length > 50) undoStack.shift();
+      undoBase = now;
+    }
+    updateUndoBtn();
+  }, 0);
+}
+function updateUndoBtn() {
+  const b = document.getElementById('btnUndo');
+  if (b) b.disabled = undoStack.length === 0;
+}
+function undoLast() {
+  if (!undoStack.length) return;
+  const snap = undoStack.pop();
+  const s = JSON.parse(snap);
+  state.material.slots = s.m;
+  state.battle.slots = s.b;
+  state.battle.medicalDissect = s.d;
+  state.material.selectedSlotIdx = null;
+  state.battle.selectedSlotIdx = null;
+  undoBase = snap;
+  renderDropPanel();
+  renderGrid();
+  updateUndoBtn();
+}
+
+/* ----------------------------------------------------
+  個数を直接入力する (数字を押す → 入力 → Enter か、ほかの場所を押して確定。Esc で取り消し。0 でその枠を消す)
+---------------------------------------------------- */
+function editQty(idx, event) {
+  event.stopPropagation();
+  const span = event.currentTarget;
+  const slots = state[currentMode].slots;
+  if (!slots[idx]) return;
+  const input = document.createElement('input');
+  input.type = 'number';
+  input.className = 'qty-input';
+  input.min = '0';
+  input.max = '99';
+  input.value = slots[idx].qty;
+  let done = false;
+  const finish = (ok) => {
+    if (done) return;
+    done = true;
+    if (ok && slots[idx]) {
+      const v = parseInt(input.value, 10);
+      if (!isNaN(v)) {
+        if (v <= 0) slots[idx] = null;
+        else slots[idx].qty = Math.min(99, v);
+      }
+    }
+    renderGrid();
+  };
+  input.onclick = (e) => e.stopPropagation();
+  input.onmousedown = (e) => e.stopPropagation();
+  input.onkeydown = (e) => {
+    e.stopPropagation();
+    if (e.key === 'Enter') finish(true);
+    else if (e.key === 'Escape') finish(false);
+  };
+  input.onblur = () => finish(true);
+  const card = span.closest('.slot-card');
+  if (card) card.draggable = false;
+  span.replaceWith(input);
+  input.focus();
+  input.select();
 }
 
 function handleSlotClick(idx) {
