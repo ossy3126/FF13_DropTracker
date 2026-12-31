@@ -657,8 +657,8 @@ function renderDropPanel() {
     panel.appendChild(label);
   }
 
-  // 素材タブのCh.7のとき、素材全消去ボタンを表示
-  if (currentMode === 'material' && ch === 7) {
+  // 素材タブのCh.7とCh.9 (買い物をする章) のとき、素材全消去ボタンを表示
+  if (currentMode === 'material' && (ch === 7 || ch === 9)) {
     const clearBtn = document.createElement('button');
     clearBtn.type = 'button';
     clearBtn.className = 'material-clear-btn';
@@ -667,7 +667,7 @@ function renderDropPanel() {
     panel.appendChild(clearBtn);
   }
 
-  if (items.length === 0 && (currentMode !== 'battle' || ![7, 9, 11, 12].includes(ch)) && !(currentMode === 'material' && ch === 7)) {
+  if (items.length === 0 && (currentMode !== 'battle' || ![7, 9, 11, 12].includes(ch)) && !(currentMode === 'material' && (ch === 7 || ch === 9))) {
     panel.innerHTML = '<span class="empty-msg">ドロップアイテムなし</span>';
     return;
   }
